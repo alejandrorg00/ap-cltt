@@ -1,0 +1,12 @@
+.idea/
+.DS_Store
+
+**/__pycache__/
+*.py[cod]
+
+new_env/
+outputs/
+logs/
+wandb/
+.multirun/
+offline_eval/
