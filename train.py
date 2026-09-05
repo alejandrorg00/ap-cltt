@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 
 import os
+from pathlib import Path
 
 import hydra
 import lightning as L
@@ -19,6 +20,7 @@ from methods import MODULES
 from misc import (
     MODELS,
     get_dataloader,
+    get_dataset_kwargs,
     get_transform,
     parse_cfg,
     save_model,
@@ -41,6 +43,16 @@ TEST_METRIC_KEYS = (
     "test_acc",
     "test_sameobj_retrieval_acc",
 )
+
+
+# ============================================================
+# Split protocol names used for local results and W&B grouping
+# ============================================================
+
+SPLIT_MODE_TO_PROTOCOL = {
+    "objects": "inter_object",
+    "foveations": "intra_object",
+}
 
 
 # ============================================================
@@ -253,10 +265,8 @@ def eval_sameobj_retrieval(
     """
     Evaluate same-object hard-negative future-latent retrieval.
 
-    Each evaluation sample contains the complete held-out foveation
-    sequence of one object. With the default FOVEA split this is:
-
-        frames 101, 102, ..., 125
+    Each evaluation sample contains the complete evaluation sequence
+    available for one object under the configured split protocol.
 
     For every held-out transition t -> t+1, the model computes:
 
@@ -268,11 +278,9 @@ def eval_sameobj_retrieval(
     true next foveation h_{t+1} among hard negatives from the SAME
     object.
 
-    The current state h_t is excluded from the candidate set. With
-    25 held-out frames this leaves 24 candidates per transition, so
-    chance top-1 accuracy is:
-
-        1 / 24 = 4.17%
+    The current state h_t is excluded from the candidate set. The
+    candidate-set size therefore depends on ``n_test_frames``; chance
+    top-1 accuracy is 1 / (n_test_frames - 1).
 
     Importantly, this evaluation always uses the TRUE held-out action.
     No action shuffling is performed here. Shuffled-action inference is
@@ -581,11 +589,16 @@ def train(cfg):
 
     Local output directories are organized as:
 
-        <log_dir>/<wandb.group>/<wandb.name>/
+        results/<protocol>/<experiment>/<run_name>/
 
-    W&B local files are stored under:
+    where ``protocol`` is derived from ``dataset.split_mode``:
 
-        <log_dir>/<wandb.group>/wandb/
+        objects     -> inter_object
+        foveations  -> intra_object
+
+    W&B local files are stored once per experiment under:
+
+        results/<protocol>/<experiment>/wandb/
     """
 
     # --------------------------------------------------------
@@ -619,56 +632,99 @@ def train(cfg):
     # Experiment and run directories
     # ========================================================
 
-    base_log_dir = cfg.log_dir
+    split_mode = str(
+        cfg.dataset.split_mode
+    ).lower()
 
-    wandb_group = OmegaConf.select(
-        cfg,
-        "wandb.group",
-        default=None,
-    )
-
-    if wandb_group:
-
-        experiment_dir = os.path.join(
-            base_log_dir,
-            str(wandb_group),
+    if split_mode not in SPLIT_MODE_TO_PROTOCOL:
+        raise ValueError(
+            "dataset.split_mode must be 'objects' or 'foveations', "
+            f"got {split_mode!r}."
         )
 
-    else:
+    protocol = SPLIT_MODE_TO_PROTOCOL[split_mode]
+    experiment = str(cfg.experiment)
+    run_name = str(cfg.wandb.name)
 
-        experiment_dir = base_log_dir
+    # Resolve relative result paths from the repository root rather than
+    # from Hydra's current working directory.
+    repo_root = Path(__file__).resolve().parent
+    results_root = Path(str(cfg.results_dir))
+    if not results_root.is_absolute():
+        results_root = repo_root / results_root
 
-    run_log_dir = os.path.join(
-        experiment_dir,
-        str(cfg.wandb.name),
+    experiment_dir = (
+        results_root
+        / protocol
+        / experiment
     )
+    run_dir = experiment_dir / run_name
 
-    os.makedirs(
-        experiment_dir,
-        exist_ok=True,
-    )
+    if fabric.global_rank == 0:
+        experiment_dir.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+        run_dir.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
 
-    os.makedirs(
-        run_log_dir,
-        exist_ok=True,
-    )
+        # Store the fully resolved configuration next to the checkpoints.
+        # This makes each local run self-describing even without W&B.
+        (run_dir / "config.yaml").write_text(
+            OmegaConf.to_yaml(
+                cfg,
+                resolve=True,
+            ),
+            encoding="utf-8",
+        )
 
-    cfg.log_dir = run_log_dir
+    fabric.barrier()
 
     # --------------------------------------------------------
     # Weights & Biases
     # --------------------------------------------------------
 
+    # Group names encode both the evaluation protocol and experiment.
+    # Example: inter_object_experiment_1
+    wandb_group = f"{protocol}_{experiment}"
+
     if fabric.global_rank == 0:
+        wandb_kwargs = OmegaConf.to_container(
+            cfg.wandb,
+            resolve=True,
+        )
+
+        # The group is derived here so filesystem and W&B cannot diverge.
+        wandb_kwargs["group"] = wandb_group
+
+        tags = list(
+            wandb_kwargs.get("tags", [])
+            or []
+        )
+        for tag in (
+            protocol,
+            experiment,
+            split_mode,
+        ):
+            if tag not in tags:
+                tags.append(tag)
+        wandb_kwargs["tags"] = tags
+
+        wandb_config = OmegaConf.to_container(
+            cfg,
+            resolve=True,
+        )
+        wandb_config["protocol"] = protocol
+        wandb_config["experiment"] = experiment
+        wandb_config["run_dir"] = str(run_dir)
 
         wandb.init(
             resume=None,
-            dir=experiment_dir,
-            config=OmegaConf.to_container(
-                cfg,
-                resolve=True,
-            ),
-            **cfg.wandb,
+            dir=str(experiment_dir),
+            config=wandb_config,
+            **wandb_kwargs,
         )
 
     # --------------------------------------------------------
@@ -725,23 +781,19 @@ def train(cfg):
     # --------------------------------------------------------
     # Same-object hard-negative retrieval dataset
     #
-    # One grouped sample contains the complete held-out sequence
-    # for one object. With the default split:
-    #
-    #     frames:       101 ... 125
-    #     frames/object: 25
-    #     transitions:   24
-    #     candidates:    24 after excluding h_t
-    #     chance:         1/24 = 4.17%
+    # One grouped sample contains the complete test sequence for one
+    # object under the selected protocol. In objects mode this may be
+    # all 126 foveations of an unseen object; in foveations mode it is
+    # the held-out temporal block. The current state is excluded from
+    # retrieval candidates, so chance is 1 / (n_test_frames - 1).
     #
     # Cross-object batch composition is irrelevant because retrieval
     # candidates are constructed independently within each object.
     # Therefore no random Subset/permutation is needed.
     # --------------------------------------------------------
 
-    dataset_kwargs = OmegaConf.to_container(
-        cfg.dataset.kwargs,
-        resolve=True,
+    dataset_kwargs = get_dataset_kwargs(
+        cfg.dataset
     )
 
     n_test_frames = int(
@@ -752,7 +804,7 @@ def train(cfg):
 
     dataset_sameobj_test = FOVGrouped(
         data_root=cfg.dataset.data_root,
-        split="test",
+        fov_split="test",
         transform=transform_test,
         group_n=n_test_frames,
         group_mode="first",
@@ -1042,7 +1094,7 @@ def train(cfg):
             save_model(
                 fabric,
                 model,
-                cfg.log_dir,
+                str(run_dir),
                 epoch,
                 optimizer,
             )

@@ -7,11 +7,18 @@ from datasets.fov_saccade import FOVEvent
 
 
 class FOVGrouped(FOVEvent):
+    """Grouped FOVEA sequences for online representation evaluation.
+
+    The object/foveation protocol is inherited directly from ``FOVEvent``.
+    ``fov_split`` selects train or test, while ``split_mode`` is passed in
+    ``kwargs`` and determines whether that split is object-disjoint or
+    foveation-disjoint.
+    """
 
     def __init__(
         self,
         data_root,
-        split,
+        fov_split,
         transform,
         group_n=5,
         group_mode="sliding",
@@ -21,88 +28,45 @@ class FOVGrouped(FOVEvent):
         include_actions=False,
         **kwargs,
     ):
-
-        # -------------------------------------------------------
-        # Initialise the same underlying FOVEA dataset.
-        #
-        # kwargs may contain:
-        #   n_total_frames
-        #   n_train_frames
-        #   n_test_frames
-        #   cache_per_object
-        #   max_train_pairs_per_object
-        #   time_range
-        #   mode
-        #
-        # max_train_pairs_per_object belongs to TRAINING.
-        # It does NOT limit grouped evaluation.
-        # -------------------------------------------------------
-
+        # max_train_pairs_per_object belongs to training-data quantity.
+        # It intentionally does not restrict grouped evaluation.
         super().__init__(
             data_root=data_root,
-            split=split,
+            fov_split=fov_split,
             transform=transform,
             **kwargs,
         )
 
-        self.group_n = int(
-            group_n
-        )
-
-        self.group_mode = str(
-            group_mode
-        )
-
-        self.group_stride = int(
-            group_stride
-        )
-
-        self.num_random_groups = int(
-            num_random_groups
-        )
-
-        self.random_seed = int(
-            random_seed
-        )
-
-        self.include_actions = bool(
-            include_actions
-        )
+        self.group_n = int(group_n)
+        self.group_mode = str(group_mode)
+        self.group_stride = int(group_stride)
+        self.num_random_groups = int(num_random_groups)
+        self.random_seed = int(random_seed)
+        self.include_actions = bool(include_actions)
 
         # -------------------------------------------------------
         # Frames available for grouping
         # -------------------------------------------------------
+        # foveations mode:
+        #   train -> first n_train_frames
+        #   test  -> last n_test_frames
+        #
+        # objects mode:
+        #   train -> first n_train_frames of train objects
+        #   test  -> first n_test_frames of test objects
+        # -------------------------------------------------------
 
-        if self.split == "train":
+        if self.fov_split == "train":
+            self.start_frame = self.train_start_frame
+            self.available_frames = self.n_train_frames
 
-            # Full training temporal region.
-            #
-            # Intentionally NOT restricted by:
-            # max_train_pairs_per_object
-            #
-            # because grouped evaluation and training-data
-            # quantity are independent experimental variables.
-            self.start_frame = 0
-
-            self.available_frames = (
-                self.n_train_frames
-            )
-
-        elif self.split == "test":
-
-            # Test always starts at the final test block.
-            self.start_frame = (
-                self.test_start_frame
-            )
-
-            self.available_frames = (
-                self.n_test_frames
-            )
+        elif self.fov_split == "test":
+            self.start_frame = self.test_start_frame
+            self.available_frames = self.n_test_frames
 
         else:
-
             raise ValueError(
-                "split must be 'train' or 'test'"
+                "fov_split must be 'train' or 'test'"
             )
 
         # -------------------------------------------------------
@@ -114,14 +78,12 @@ class FOVGrouped(FOVEvent):
                 "group_n must be >= 1"
             )
 
-        if (
-            self.group_n
-            > self.available_frames
-        ):
+        if self.group_n > self.available_frames:
             raise ValueError(
                 f"group_n={self.group_n} exceeds "
-                f"{self.available_frames} "
-                f"available frames for split={self.split}"
+                f"{self.available_frames} available frames for "
+                f"fov_split='{self.fov_split}', "
+                f"split_mode='{self.split_mode}'"
             )
 
         if self.group_stride < 1:
@@ -140,39 +102,25 @@ class FOVGrouped(FOVEvent):
             "random",
         }:
             raise ValueError(
-                "group_mode must be "
-                "'sliding', 'first' or 'random'"
+                "group_mode must be 'sliding', 'first' or 'random'"
             )
 
         # -------------------------------------------------------
         # Build groups
         # -------------------------------------------------------
 
-        self.group_index = (
-            self._build_group_index()
-        )
+        self.group_index = self._build_group_index()
 
         print(
-            f"[{self.split}] "
-            f"Grouped dataset length "
-            f"{len(self.group_index)} | "
+            f"[fov_split={self.fov_split} | split_mode={self.split_mode}] "
+            f"Grouped dataset length {len(self.group_index)} | "
             f"group_n {self.group_n} | "
             f"group_mode {self.group_mode} | "
-            f"available frames "
-            f"{self.available_frames}"
+            f"available frames {self.available_frames} | "
+            f"start frame {self.start_frame}"
         )
 
-    def _build_group_index(
-        self,
-    ):
-
-        # Example:
-        #
-        # available_frames = 25
-        # group_n = 5
-        #
-        # possible local starts:
-        # 0..20
+    def _build_group_index(self):
         max_start = (
             self.available_frames
             - self.group_n
@@ -180,39 +128,20 @@ class FOVGrouped(FOVEvent):
 
         group_index = []
 
-        for id_obj in range(
-            len(self.objects)
-        ):
-
-            # ---------------------------------------------------
-            # First N foveations
-            # ---------------------------------------------------
-
+        for id_obj in range(len(self.objects)):
             if self.group_mode == "first":
-
                 starts = [0]
 
-            # ---------------------------------------------------
-            # Sliding windows
-            # ---------------------------------------------------
-
             elif self.group_mode == "sliding":
-
                 starts = range(
                     0,
                     max_start + 1,
                     self.group_stride,
                 )
 
-            # ---------------------------------------------------
-            # Random groups
-            # ---------------------------------------------------
-
             else:
-
                 rng = np.random.default_rng(
-                    self.random_seed
-                    + id_obj
+                    self.random_seed + id_obj
                 )
 
                 possible = np.arange(
@@ -230,55 +159,36 @@ class FOVGrouped(FOVEvent):
                     replace=replace,
                 )
 
-            # ---------------------------------------------------
-            # Convert local frame to global frame
-            # ---------------------------------------------------
-
             for start in starts:
-
                 group_index.append(
                     (
                         id_obj,
-                        self.start_frame
-                        + int(start),
+                        self.start_frame + int(start),
                     )
                 )
 
         return group_index
 
-    def __len__(
-        self,
-    ):
-
-        return len(
-            self.group_index
-        )
+    def __len__(self):
+        return len(self.group_index)
 
     def __getitem__(
         self,
         idx,
     ):
-
-        id_obj, start_frame = (
-            self.group_index[idx]
-        )
-
-        category = (
-            self.o_categories[id_obj]
-        )
+        id_obj, start_frame = self.group_index[idx]
+        category = self.o_categories[id_obj]
 
         # -------------------------------------------------------
-        # Load grouped images
+        # Grouped images
         # -------------------------------------------------------
 
         imgs = []
 
         for id_frame in range(
             start_frame,
-            start_frame
-            + self.group_n,
+            start_frame + self.group_n,
         ):
-
             img = self.get_image(
                 id_obj,
                 id_frame,
@@ -293,12 +203,7 @@ class FOVGrouped(FOVEvent):
             dim=0,
         )
 
-        # -------------------------------------------------------
-        # Images only
-        # -------------------------------------------------------
-
         if not self.include_actions:
-
             return (
                 imgs,
                 self.cat_map[category],
@@ -307,28 +212,15 @@ class FOVGrouped(FOVEvent):
 
         # -------------------------------------------------------
         # Actions between consecutive images
-        #
-        # group_n = N images
-        # -> N - 1 actions
-        #
-        # Example:
-        #
-        # images:
-        #   t0 t1 t2 t3 t4
-        #
-        # actions:
-        #   a0 a1 a2 a3
+        # N images -> N - 1 actions
         # -------------------------------------------------------
 
         actions = []
 
         for id_frame in range(
             start_frame,
-            start_frame
-            + self.group_n
-            - 1,
+            start_frame + self.group_n - 1,
         ):
-
             actions.append(
                 self.get_action(
                     id_obj,
@@ -336,16 +228,12 @@ class FOVGrouped(FOVEvent):
                 )
             )
 
-        if len(actions) > 0:
-
+        if actions:
             actions = torch.stack(
                 actions,
                 dim=0,
             )
-
         else:
-
-            # group_n = 1
             actions = torch.empty(
                 (0, 2),
                 dtype=torch.float32,

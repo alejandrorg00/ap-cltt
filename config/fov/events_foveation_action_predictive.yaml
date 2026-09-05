@@ -1,22 +1,39 @@
-defaults:
+çdefaults:
   - _self_
   - override hydra/hydra_logging: disabled
   - override hydra/job_logging: disabled
 
-# Event-based foveations with SimCLR + action-conditioned prediction enabled
-# by default. The experiment notebooks derive SimCLR-only and shuffled-action
-# controls from this single base configuration.
+# Event-based foveations with SimCLR + action-conditioned prediction.
 dataset:
   name: fov_events
   data_root: "C:\\Users\\c3055922\\Documents\\DATASETS\\FOVEA-4K\\sweep_00000"
+
+  # Split protocol:
+  #   objects     -> disjoint train/test objects (primary protocol)
+  #   foveations  -> same objects, disjoint train/test foveations
+  split_mode: objects
+
+  # Canonical object split stored with the repository.
+  # Ignored when split_mode=foveations.
+  object_split_file: create_data/object_split.csv
+
   kwargs:
     time_range: 1
     mode: ROI_event_foveation
     n_total_frames: 126
-    n_train_frames: 101
-    n_test_frames: 25
+
+    # objects mode: train/test budgets are independent because object
+    # identities are disjoint. 126/126 uses each complete trajectory.
+    #
+    # foveations mode: train/test temporal blocks must be disjoint, so
+    # n_train_frames + n_test_frames <= n_total_frames. Use 101/25 to
+    # reproduce the original intra-object protocol.
+    n_train_frames: 126
+    n_test_frames: 126
+
     cache_per_object: true
     max_train_pairs_per_object: null
+
   dataloader:
     batch_size: 256
     num_workers: 4
@@ -63,9 +80,16 @@ fabric:
   accelerator: gpu
   strategy: auto
 
+# Experimental bookkeeping. Local results are written to:
+#   results/<inter_object|intra_object>/<experiment>/<wandb.name>/
+experiment: experiment_1
+results_dir: results
+
 wandb:
-  name: events_foveation_predact_seed0
-  project: AP-CLTT
+  # Interpolating the seed avoids accidental overwrites when only seed is
+  # overridden from the command line.
+  name: events_simclr_AP_seed${seed}
+  project: Active Foveated Vision
   entity: alejandrorodriguezgarcia00
   job_type: train
   mode: online
@@ -76,4 +100,11 @@ save_every: 50
 save_model: true
 num_epochs: 100
 seed: 0
-log_dir: logs
+
+# Do not let Hydra create outputs/YYYY-MM-DD/... or .hydra/ directories.
+hydra:
+  run:
+    dir: .
+  output_subdir: null
+  job:
+    chdir: false
