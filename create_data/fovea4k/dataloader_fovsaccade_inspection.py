@@ -1,18 +1,14 @@
 # -*- coding: utf-8 -*-
 
-import os
+from pathlib import Path
 import sys
 
-# Add repository root to Python path
-REPO_ROOT = os.path.abspath(
-    os.path.join(
-        os.path.dirname(__file__),
-        "..",
-    )
-)
+# create_data/fovea4k/<script>.py -> repository root
+SCRIPT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parents[1]
 
-if REPO_ROOT not in sys.path:
-    sys.path.insert(0, REPO_ROOT)
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -473,25 +469,116 @@ def inspect_fov_event(
 
 if __name__ == "__main__":
 
-    DATA_ROOT = (
-        r"E:\datasets\fovDataset"
-        r"\FOVEA-4K"
-        r"\sweep_00000"
+    # ========================================================
+    # User configuration
+    # ========================================================
+
+    # Change ONLY this:
+    #
+    #   "objects" -> inter-object matched protocol
+    #                train: 126 foveations from TRAIN objects
+    #                test:  last 25 foveations from TEST objects
+    #
+    #   "fov"     -> intra-object protocol
+    #                train: first 101 foveations
+    #                test:  last 25 foveations
+    #                same retained objects in both splits
+    #
+    SPLIT = "fov"
+
+    DATA_ROOT = Path(
+        r"C:\Users\c3055922\Documents\DATASETS\FOVEA-4K\sweep_00000"
     )
+
+    MODE = "ROI_event_foveation"
+
+    # FOVEvent pair inspection must use the training side because
+    # __getitem__ returns (roi_t, roi_t+1, action_t) for train.
+    FOV_SPLIT = "train"
+
+    # ========================================================
+    # Protocol configuration
+    # ========================================================
+
+    split_key = str(SPLIT).lower().strip()
+
+    if split_key == "objects":
+
+        SPLIT_MODE = "objects"
+
+        OBJECT_SPLIT_FILE = (
+            SCRIPT_DIR
+            / "object_split.csv"
+        )
+
+        N_TOTAL_FRAMES = 126
+        N_TRAIN_FRAMES = 126
+        N_TEST_FRAMES = 25
+
+        PROTOCOL_NAME = "inter-object matched"
+
+    elif split_key == "fov":
+
+        SPLIT_MODE = "foveations"
+
+        # Not used for the intra-object protocol.
+        OBJECT_SPLIT_FILE = None
+
+        N_TOTAL_FRAMES = 126
+        N_TRAIN_FRAMES = 101
+        N_TEST_FRAMES = 25
+
+        PROTOCOL_NAME = "intra-object"
+
+    else:
+        raise ValueError(
+            "SPLIT must be either 'objects' or 'fov'. "
+            f"Got: {SPLIT!r}"
+        )
 
     transform = ToTensor()
 
     # ========================================================
-    # FOVEvent only
+    # FOVEvent
     # ========================================================
 
     dataset_event = FOVEvent(
         data_root=DATA_ROOT,
-        split="train",
+        fov_split=FOV_SPLIT,
         transform=transform,
+
+        split_mode=SPLIT_MODE,
+        object_split_file=OBJECT_SPLIT_FILE,
+
         time_range=1,
-        mode="ROI_rgb_fovblur",
+        mode=MODE,
+
+        n_total_frames=N_TOTAL_FRAMES,
+        n_train_frames=N_TRAIN_FRAMES,
+        n_test_frames=N_TEST_FRAMES,
+
+        cache_per_object=True,
+        max_train_pairs_per_object=None,
     )
+
+    print()
+    print("=" * 80)
+    print("INSPECTION CONFIGURATION")
+    print("=" * 80)
+    print(f"protocol          = {PROTOCOL_NAME}")
+    print(f"SPLIT             = {SPLIT}")
+    print(f"split_mode        = {SPLIT_MODE}")
+    print(f"fov_split         = {FOV_SPLIT}")
+    print(f"data_root         = {DATA_ROOT}")
+    print(f"object_split_file = {OBJECT_SPLIT_FILE}")
+    print(f"mode              = {MODE}")
+    print(f"n_total_frames    = {N_TOTAL_FRAMES}")
+    print(f"n_train_frames    = {N_TRAIN_FRAMES}")
+    print(f"n_test_frames     = {N_TEST_FRAMES}")
+    print(f"objects           = {len(dataset_event.objects)}")
+    print(f"samples           = {len(dataset_event)}")
+    print("=" * 80)
+    print()
 
     inspect_fov_event(
         dataset=dataset_event,

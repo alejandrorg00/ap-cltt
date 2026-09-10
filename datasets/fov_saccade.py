@@ -21,23 +21,15 @@ class FOVEvent(Dataset):
     split_mode : {"objects", "foveations"}
         ``objects``
             Train and test contain disjoint object identities according to
-            ``object_split_file``. Each side independently uses its requested
-            number of frames from the beginning of each selected object's
-            sequence. Therefore ``n_train_frames=126`` and
-            ``n_test_frames=126`` are valid when ``n_total_frames=126``.
+            ``object_split_file``. Train uses the first ``n_train_frames``
+            foveations of each training object, while test uses the last
+            ``n_test_frames`` foveations of each unseen test object.
 
         ``foveations``
             Train and test use the same retained objects but disjoint temporal
-            regions. Train uses the first ``n_train_frames`` frames and test
-            uses the last ``n_test_frames`` frames. Consequently,
+            regions. Train uses the first ``n_train_frames`` foveations and
+            test uses the last ``n_test_frames`` foveations. Consequently,
             ``n_train_frames + n_test_frames <= n_total_frames`` is required.
-
-    Notes
-    -----
-    ``metadata.csv`` remains the source of retained FOVEA samples and labels.
-    ``object_split_file`` is an independent canonical object-level split and
-    must contain columns ``object_id`` and ``split`` with split values
-    ``train`` or ``test``.
     """
 
     VALID_FOV_SPLITS = {"train", "test"}
