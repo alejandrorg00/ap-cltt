@@ -1,0 +1,110 @@
+çdefaults:
+  - _self_
+  - override hydra/hydra_logging: disabled
+  - override hydra/job_logging: disabled
+
+# Event-based foveations with SimCLR + action-conditioned prediction.
+dataset:
+  name: fov_events
+  data_root: "C:\\Users\\c3055922\\Documents\\DATASETS\\FOVEA-4K\\sweep_00000"
+
+  # Split protocol:
+  #   objects     -> disjoint train/test objects (primary protocol)
+  #   foveations  -> same objects, disjoint train/test foveations
+  split_mode: objects
+
+  # Canonical object split stored with the repository.
+  # Ignored when split_mode=foveations.
+  object_split_file: create_data/fovea4k/object_split.csv
+
+  kwargs:
+    time_range: 1
+    mode: ROI_event_foveation
+    n_total_frames: 126
+
+    # objects mode: train/test budgets are independent because object
+    # identities are disjoint. 126/126 uses each complete trajectory.
+    #
+    # foveations mode: train/test temporal blocks must be disjoint, so
+    # n_train_frames + n_test_frames <= n_total_frames. Use 101/25 to
+    # reproduce the original intra-object protocol.
+    n_train_frames: 126
+    n_test_frames: 126
+
+    cache_per_object: true
+    max_train_pairs_per_object: null
+
+  dataloader:
+    batch_size: 256
+    num_workers: 4
+    pin_memory: false
+
+transforms:
+  comb: false
+  crop_size: 128
+  center_crop: false
+  imgnet_normalize: false
+  expand_channels: true
+
+model:
+  name: resnet18
+  num_output: 512
+  modules:
+    - name: ssl
+      num_layers: 2
+      num_output: 128
+      num_hidden: 2048
+      weight: 1.0
+      temperature: 0.1
+
+    - name: action_predictive
+      num_layers: 2
+      num_output: 128
+      num_hidden: 2048
+      weight: 1.0
+      temperature: 0.1
+      action_size: 2
+      shuffle_action: false
+      zero_action: false
+
+    - name: linear_eval
+
+optimizer:
+  name: adamw
+  lr: 5e-4
+  weight_decay: 1e-6
+
+fabric:
+  precision: 32
+  devices: 1
+  accelerator: gpu
+  strategy: auto
+
+# Experimental bookkeeping. Local results are written to:
+#   results/<inter_object|intra_object>/<experiment>/<wandb.name>/
+experiment: experiment_1
+results_dir: results
+
+wandb:
+  # Interpolating the seed avoids accidental overwrites when only seed is
+  # overridden from the command line.
+  name: events_simclr_AP_seed${seed}
+  project: Active Foveated Vision
+  entity: alejandrorodriguezgarcia00
+  job_type: train
+  mode: online
+  tags: [events, foveation, simclr, action-predictive, dxdy]
+
+test_every: 10
+save_every: 50
+save_model: true
+num_epochs: 100
+seed: 0
+
+# Do not let Hydra create outputs/YYYY-MM-DD/... or .hydra/ directories.
+hydra:
+  run:
+    dir: .
+  output_subdir: null
+  job:
+    chdir: false

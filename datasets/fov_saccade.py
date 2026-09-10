@@ -95,7 +95,7 @@ class FOVEvent(Dataset):
         #
         # objects:
         #   train objects -> first n_train_frames
-        #   test objects  -> first n_test_frames
+        #   test objects  -> last n_test_frames
         #
         # foveations:
         #   same objects
@@ -105,12 +105,8 @@ class FOVEvent(Dataset):
 
         self.train_start_frame = 0
 
-        if self.split_mode == "objects":
-            self.test_start_frame = 0
-        else:
-            self.test_start_frame = (
-                self.n_total_frames - self.n_test_frames
-            )
+        # Test always uses the tail of the trajectory.
+        self.test_start_frame = (self.n_total_frames - self.n_test_frames)
 
         # -------------------------------------------------------
         # Metadata
@@ -716,7 +712,7 @@ class FOVEvent(Dataset):
         # Test: individual foveations
         # ------------------------------------------------------
         # objects:
-        #   first n_test_frames of unseen test objects
+        #   last n_test_frames of unseen test objects
         #
         # foveations:
         #   last n_test_frames of the same objects used in train

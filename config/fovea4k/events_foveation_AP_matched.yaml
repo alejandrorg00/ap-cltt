@@ -1,35 +1,29 @@
-çdefaults:
+defaults:
   - _self_
   - override hydra/hydra_logging: disabled
   - override hydra/job_logging: disabled
 
-# Event-based foveations with SimCLR + action-conditioned prediction.
+# Matched inter-object protocol:
+# - train: all 126 foveations from canonical TRAIN objects
+# - test:  last 25 foveations from canonical TEST objects
 dataset:
   name: fov_events
   data_root: "C:\\Users\\c3055922\\Documents\\DATASETS\\FOVEA-4K\\sweep_00000"
 
-  # Split protocol:
-  #   objects     -> disjoint train/test objects (primary protocol)
-  #   foveations  -> same objects, disjoint train/test foveations
   split_mode: objects
-
-  # Canonical object split stored with the repository.
-  # Ignored when split_mode=foveations.
-  object_split_file: create_data/object_split.csv
+  object_split_file: create_data/fovea4k/object_split.csv
 
   kwargs:
     time_range: 1
     mode: ROI_event_foveation
     n_total_frames: 126
 
-    # objects mode: train/test budgets are independent because object
-    # identities are disjoint. 126/126 uses each complete trajectory.
-    #
-    # foveations mode: train/test temporal blocks must be disjoint, so
-    # n_train_frames + n_test_frames <= n_total_frames. Use 101/25 to
-    # reproduce the original intra-object protocol.
+    # Train objects: complete trajectories -> 125 temporal pairs/object.
     n_train_frames: 126
-    n_test_frames: 126
+
+    # Test objects: only the LAST 25 foveations.
+    # Requires the small fov_saccade.py change described in the chat.
+    n_test_frames: 25
 
     cache_per_object: true
     max_train_pairs_per_object: null
@@ -80,20 +74,16 @@ fabric:
   accelerator: gpu
   strategy: auto
 
-# Experimental bookkeeping. Local results are written to:
-#   results/<inter_object|intra_object>/<experiment>/<wandb.name>/
-experiment: experiment_1
+experiment: experiment_1_matched
 results_dir: results
 
 wandb:
-  # Interpolating the seed avoids accidental overwrites when only seed is
-  # overridden from the command line.
-  name: events_simclr_AP_seed${seed}
+  name: events_simclr_AP_matched_seed${seed}
   project: Active Foveated Vision
   entity: alejandrorodriguezgarcia00
   job_type: train
   mode: online
-  tags: [events, foveation, simclr, action-predictive, dxdy]
+  tags: [events, foveation, simclr, action-predictive, matched, inter-object, dxdy]
 
 test_every: 10
 save_every: 50
@@ -101,7 +91,6 @@ save_model: true
 num_epochs: 100
 seed: 0
 
-# Do not let Hydra create outputs/YYYY-MM-DD/... or .hydra/ directories.
 hydra:
   run:
     dir: .

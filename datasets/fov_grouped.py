@@ -53,7 +53,7 @@ class FOVGrouped(FOVEvent):
         #
         # objects mode:
         #   train -> first n_train_frames of train objects
-        #   test  -> first n_test_frames of test objects
+        #   test  -> last n_test_frames of test objects
         # -------------------------------------------------------
 
         if self.fov_split == "train":
