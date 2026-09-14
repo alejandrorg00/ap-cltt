@@ -11,3 +11,10 @@ logs/
 wandb/
 .multirun/
 offline_eval/
+
+# Migration scripts
+/migrate_intra_object_experiment*.py
+
+# Generated analysis outputs
+/analysis/figures/
+/analysis/metrics/
