@@ -771,12 +771,7 @@ def train(cfg):
         None,
     )
 
-    if action_predictive_cfg is None:
-
-        raise ValueError(
-            "This training configuration requires an "
-            "'action_predictive' module in cfg.model.modules."
-        )
+    has_action_predictive = action_predictive_cfg is not None
 
     # --------------------------------------------------------
     # Same-object hard-negative retrieval dataset
@@ -1021,15 +1016,16 @@ def train(cfg):
             # Always uses the true held-out action.
             # -----------------------------------------------
 
-            logs.update(
-                eval_sameobj_retrieval(
-                    fabric=fabric,
-                    model=model,
-                    dataloader_sameobj_test=(
-                        dataloader_sameobj_test
-                    ),
+            if has_action_predictive:
+                logs.update(
+                    eval_sameobj_retrieval(
+                        fabric=fabric,
+                        model=model,
+                        dataloader_sameobj_test=dataloader_sameobj_test,
+                    )
                 )
-            )
+            else:
+                logs["test_sameobj_retrieval_acc"] = float("nan")
 
         # ----------------------------------------------------
         # Enforce the requested metric interface before logging.

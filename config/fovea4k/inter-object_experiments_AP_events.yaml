@@ -17,11 +17,7 @@ dataset:
     time_range: 1
     mode: ROI_event_foveation
     n_total_frames: 126
-
-    # Train objects: complete trajectories -> 125 temporal pairs/object.
     n_train_frames: 126
-
-    # Test objects: last 25 foveations.
     n_test_frames: 25
 
     cache_per_object: true
