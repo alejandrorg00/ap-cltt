@@ -35,8 +35,9 @@ TRAIN_METRIC_KEYS = (
     "train_loss",
     "train_acc",
     "ssl_loss",
-    "action_loss",
-    "action_acc",
+    "ap_loss",
+    "ap_acc",
+    "aa_loss",
 )
 
 TEST_METRIC_KEYS = (

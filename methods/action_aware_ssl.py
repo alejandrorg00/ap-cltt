@@ -184,20 +184,12 @@ class ActionAwareSSL:
         return weighted_loss
 
     @torch.no_grad()
-    def eval(
-        self,
-        *args,
-        **kwargs,
-    ):
+    def eval(self, *args, **kwargs):
         out = {
-            "action_loss": (
+            "aa_loss": (
                 self.loss_store.item()
                 / self.loss_cpt
             ),
-
-            # AP action_acc is future-latent
-            # retrieval. AA-SSL has no equivalent.
-            "action_acc": float("nan"),
         }
 
         self.loss_store[:] = 0

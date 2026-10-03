@@ -177,18 +177,18 @@ class ActionPredictiveSSL:
         Return training metrics accumulated since the previous call
         and reset the accumulators.
 
-        action_loss:
+        ap_loss:
             Mean action-conditioned InfoNCE loss.
 
-        action_acc:
+        ap_acc:
             Mean top-1 retrieval accuracy. For each predicted future
             representation, checks whether the corresponding true
             future representation is the highest-scoring target.
         """
 
         out = {
-            "action_loss": self.loss_store.item() / self.loss_cpt,
-            "action_acc": self.acc_store.item() / self.acc_cpt,
+            "ap_loss": self.loss_store.item() / self.loss_cpt,
+            "ap_acc": self.acc_store.item() / self.acc_cpt,
         }
 
         # Reset accumulators for the next epoch
