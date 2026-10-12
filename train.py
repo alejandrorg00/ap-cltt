@@ -35,6 +35,9 @@ TRAIN_METRIC_KEYS = (
     "train_loss",
     "train_acc",
     "ssl_loss",
+)
+
+OPTIONAL_TRAIN_METRIC_KEYS = (
     "ap_loss",
     "ap_acc",
     "aa_loss",
@@ -147,7 +150,8 @@ def get_train_metrics(model, modules):
 
     return {
         key: results[key]
-        for key in TRAIN_METRIC_KEYS
+        for key in (*TRAIN_METRIC_KEYS, *OPTIONAL_TRAIN_METRIC_KEYS)
+        if key in results
     }
 
 
@@ -1059,6 +1063,7 @@ def train(cfg):
         allowed_keys = {
             "epoch",
             *required_keys,
+            *OPTIONAL_TRAIN_METRIC_KEYS,
         }
 
         logs = {
