@@ -4,17 +4,24 @@
 **/__pycache__/
 *.py[cod]
 
+# Training outputs
 results/
 new_env/
 outputs/
+comet_slurm/
 logs/
 wandb/
 .multirun/
 offline_eval/
+*.log
 
 # Migration scripts
 /migrate_intra_object_experiment*.py
 
-# Generated analysis outputs
-/analysis/figures/
-/analysis/metrics/
+# Generated analysis outputs (including nested directories)
+analysis/**/figures/
+analysis/**/metrics/
+analysis/**/*.zip
+
+# Jupyter temporary files
+.ipynb_checkpoints/
