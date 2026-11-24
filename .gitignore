@@ -20,7 +20,6 @@ offline_eval/
 
 # Generated analysis outputs (including nested directories)
 analysis/**/figures/
-analysis/**/metrics/
 analysis/**/*.zip
 
 # Jupyter temporary files

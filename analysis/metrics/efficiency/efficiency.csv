@@ -1,0 +1,3 @@
+data,storage_mean_kib_per_foveation,storage_sd_kib_per_foveation,spatial_occupancy_mean_pct,spatial_occupancy_sd_pct,sparsity_mean_pct,sparsity_sd_pct,input_memory_kib_per_foveation,batch_input_memory_mib_per_transition_batch,forward_compute_gflops_per_transition,n_storage_files,n_decoded_for_occupancy,n_sequences,configured_batch_size,profiled_batch_size,input_channels,use_1d_conv
+FOV BLUR RGB,11.407389316110025,2.698909965173184,100.0,0.0,0.0,0.0,192.0,96.0,2.422434642,430416,0,3416,256,256,3,True
+FOV EVENTS,0.6077398767631199,0.21129304912653385,3.0208403158132917,3.0598415891499102,96.97915968418671,3.0598415891499102,64.0,32.0,2.319674194,430416,430416,3416,256,256,1,True
